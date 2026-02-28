@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "COSMEON FS-LITE Orbital File System - Backend",
   "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
