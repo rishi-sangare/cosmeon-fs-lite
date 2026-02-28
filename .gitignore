@@ -1,0 +1,6 @@
+node_modules/
+dist/
+server/data/cosmeon.db
+server/data/storage/
+*.log
+.env

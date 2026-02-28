@@ -9,7 +9,16 @@
       "WebFetch(domain:people.computing.clemson.edu)",
       "WebFetch(domain:www.semanticscholar.org)",
       "WebFetch(domain:tympanus.net)",
-      "WebFetch(domain:r3f.docs.pmnd.rs)"
+      "WebFetch(domain:r3f.docs.pmnd.rs)",
+      "Bash(npm install:*)",
+      "Bash(curl:*)",
+      "Bash(npm search:*)",
+      "Bash(npx vitest:*)",
+      "Bash(npx tsx:*)",
+      "Bash(node:*)",
+      "Bash(/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe:*)",
+      "Bash(kill:*)",
+      "Bash(mv:*)"
     ]
   }
 }
