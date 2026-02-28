@@ -129,6 +129,13 @@ describe('API Smoke Tests', () => {
   });
 
   it('POST /api/simulate/recover should bring satellites back', async () => {
+    // Re-fail nodes first (download resets all nodes online)
+    await fetch(`${BASE}/simulate/failure`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nodeIds: ['sat-p0-0', 'sat-p0-1'], reason: 'test' }),
+    });
+
     const res = await fetch(`${BASE}/simulate/recover`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

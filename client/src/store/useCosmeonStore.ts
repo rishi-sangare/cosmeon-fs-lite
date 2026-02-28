@@ -87,6 +87,10 @@ interface CosmeonStore {
   isUploading: boolean;
   setIsUploading: (v: boolean) => void;
 
+  // Animation state
+  animationPlaying: boolean;
+  setAnimationPlaying: (v: boolean) => void;
+
   // File drawer
   fileDrawerOpen: boolean;
   setFileDrawerOpen: (v: boolean) => void;
@@ -177,6 +181,10 @@ export const useCosmeonStore = create<CosmeonStore>((set) => ({
     })),
   isUploading: false,
   setIsUploading: (v) => set({ isUploading: v }),
+
+  // Animation state
+  animationPlaying: false,
+  setAnimationPlaying: (v) => set({ animationPlaying: v }),
 
   // File drawer
   fileDrawerOpen: false,

@@ -6,7 +6,7 @@ import { SATELLITES, NUM_PLANES, planeRaanOffset, satellitePositionKm, groundSta
 import { SCENE_SCALE, EARTH_RADIUS, SAT_VISUAL_RADIUS } from '../../config/theme';
 
 const POOL_SIZE = 40;
-const TRAIL_COPIES = 3;
+const TRAIL_COPIES = 2;
 const TOTAL_INSTANCES = POOL_SIZE * (1 + TRAIL_COPIES); // 160
 
 const HOP_COLORS: Record<string, THREE.Color> = {
@@ -81,7 +81,7 @@ export function TransferParticles() {
       dummy.position.copy(pos);
 
       // Main particle is larger, trails get smaller
-      const baseScale = 0.12;
+      const baseScale = 0.04;
       const trailScale = baseScale * (1 - trailLevel * 0.2);
       dummy.scale.setScalar(trailScale);
 
@@ -110,7 +110,7 @@ export function TransferParticles() {
         vertexColors
         toneMapped={false}
         transparent
-        opacity={0.9}
+        opacity={0.7}
         blending={THREE.AdditiveBlending}
         depthWrite={false}
       />

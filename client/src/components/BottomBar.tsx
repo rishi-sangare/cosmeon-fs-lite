@@ -1,16 +1,16 @@
 import { useState, useRef } from 'react';
 import { useCosmeonStore } from '../store/useCosmeonStore';
-import { getPlayer } from '../hooks/useEventStream';
+import { getPlayer, enqueueAnimation } from '../hooks/useEventStream';
 import { SATELLITES } from '../config/constellation';
 import type { UploadedFile } from '../store/useCosmeonStore';
 
 const SCENARIOS = [
-  { id: 'golden_path',     label: 'Golden Path',     color: 'text-green-400' },
-  { id: 'partial_eclipse', label: 'Eclipse',          color: 'text-yellow-400' },
-  { id: 'solar_flare',     label: 'Solar Flare',      color: 'text-red-400' },
-  { id: 'cascade_failure', label: 'Cascade',          color: 'text-red-500' },
-  { id: 'orbital_shift',   label: 'Orbital Shift',    color: 'text-violet-400' },
-  { id: 'data_mule',       label: 'Data Mule',        color: 'text-cyan-400' },
+  { id: 'golden_path',     label: 'Golden Path',     color: 'text-green-400',  desc: 'All satellites online, all links active' },
+  { id: 'partial_eclipse', label: 'Eclipse',          color: 'text-yellow-400', desc: '2 satellites lose power in Earth\'s shadow' },
+  { id: 'solar_flare',     label: 'Solar Flare',      color: 'text-red-400',    desc: 'Solar flare disables 2 satellites' },
+  { id: 'cascade_failure', label: 'Cascade',          color: 'text-red-500',    desc: 'Cascading hardware failure across planes' },
+  { id: 'orbital_shift',   label: 'Orbital Shift',    color: 'text-violet-400', desc: 'Orbital correction changes ISL topology' },
+  { id: 'data_mule',       label: 'Data Mule',        color: 'text-cyan-400',   desc: 'Most satellites out of range' },
 ];
 
 export function BottomBar() {
@@ -20,23 +20,23 @@ export function BottomBar() {
   const clearTransfers = useCosmeonStore((s) => s.clearTransfers);
   const clearSatChunks = useCosmeonStore((s) => s.clearSatChunks);
   const setSatellites = useCosmeonStore((s) => s.setSatellites);
+  const updateSatStatus = useCosmeonStore((s) => s.updateSatStatus);
   const events = useCosmeonStore((s) => s.events);
   const addUploadedFile = useCosmeonStore((s) => s.addUploadedFile);
-  const isUploading = useCosmeonStore((s) => s.isUploading);
-  const setIsUploading = useCosmeonStore((s) => s.setIsUploading);
+  const animationPlaying = useCosmeonStore((s) => s.animationPlaying);
+  const setAnimationPlaying = useCosmeonStore((s) => s.setAnimationPlaying);
   const setFileDrawerOpen = useCosmeonStore((s) => s.setFileDrawerOpen);
   const uploadedFiles = useCosmeonStore((s) => s.uploadedFiles);
   const [loading, setLoading] = useState(false);
+  const [scenarioDesc, setScenarioDesc] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  async function runScenario(scenarioId: string) {
-    setLoading(true);
-    setActiveScenario(scenarioId);
-    clearEvents();
-    clearTransfers();
-    clearSatChunks();
+  const busy = loading || animationPlaying;
 
-    // Initialize satellite state
+  async function applyScenario(scenarioId: string) {
+    setLoading(true);
+
+    // Initialize satellite state (all online)
     setSatellites(SATELLITES.map((s) => ({
       id: s.id,
       name: s.name,
@@ -46,59 +46,42 @@ export function BottomBar() {
     })));
 
     try {
-      // Create a sample file for the simulation
-      const sampleContent = `COSMEON demo payload — scenario: ${scenarioId}\n` +
-        'This file demonstrates orbital file distribution, erasure coding, and relay routing.\n' +
-        `Timestamp: ${Date.now()}\n` +
-        'x'.repeat(1024 * 256); // ~256KB to get multiple chunks
-      const blob = new Blob([sampleContent], { type: 'application/octet-stream' });
-      const formData = new FormData();
-      formData.append('scenarioId', scenarioId);
-      formData.append('file', blob, 'demo-payload.bin');
-      const res = await fetch('/api/scenario', {
+      const res = await fetch('/api/scenario/apply', {
         method: 'POST',
-        body: formData,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scenarioId }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      console.log(`[COSMEON] Scenario ${scenarioId}: ${data.events.length} events`);
 
-      // Feed events to the playback engine
-      const player = getPlayer();
-      if (player) {
-        player.clear();
-        player.load(data.events);
-        player.resume();
+      setActiveScenario(scenarioId);
+
+      // Update satellite statuses in 3D view
+      for (const satId of data.affectedNodes) {
+        updateSatStatus(satId, 'offline');
       }
+
+      // Show scenario description
+      const scenarioDef = SCENARIOS.find((s) => s.id === scenarioId);
+      setScenarioDesc(scenarioDef ? `${scenarioDef.label}: ${scenarioDef.desc}` : null);
     } catch (err) {
-      console.error('[COSMEON] Scenario error:', err);
+      console.error('[COSMEON] Scenario apply error:', err);
     } finally {
       setLoading(false);
     }
   }
 
   async function handleFileUpload(file: File) {
-    setIsUploading(true);
     setLoading(true);
-    setActiveScenario('upload');
     clearEvents();
     clearTransfers();
     clearSatChunks();
 
-    setSatellites(SATELLITES.map((s) => ({
-      id: s.id,
-      name: s.name,
-      plane: s.plane,
-      status: 'online' as const,
-      position: { x: 0, y: 0, z: 0 },
-    })));
-
     try {
       const formData = new FormData();
       formData.append('file', file, file.name);
-      formData.append('scenarioId', 'golden_path');
 
-      const res = await fetch('/api/scenario', {
+      const res = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
       });
@@ -118,17 +101,12 @@ export function BottomBar() {
       // Auto-open file drawer
       setFileDrawerOpen(true);
 
-      const player = getPlayer();
-      if (player) {
-        player.clear();
-        player.load(data.events);
-        player.resume();
-      }
+      // Enqueue animation
+      enqueueAnimation(data.events);
     } catch (err) {
       console.error('[COSMEON] Upload error:', err);
     } finally {
       setLoading(false);
-      setIsUploading(false);
     }
   }
 
@@ -137,8 +115,8 @@ export function BottomBar() {
       {/* Upload button */}
       <button
         onClick={() => fileInputRef.current?.click()}
-        disabled={loading}
-        className="px-2 py-0.5 rounded bg-cyan-900/50 text-cyan-400 hover:bg-cyan-800/50 hover:text-cyan-300 transition-colors disabled:opacity-50"
+        disabled={busy}
+        className="px-2 py-0.5 rounded bg-cyan-900/50 text-cyan-400 hover:bg-cyan-800/50 hover:text-cyan-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
       >
         Upload
       </button>
@@ -169,13 +147,13 @@ export function BottomBar() {
       {SCENARIOS.map((s) => (
         <button
           key={s.id}
-          onClick={() => runScenario(s.id)}
-          disabled={loading}
+          onClick={() => applyScenario(s.id)}
+          disabled={busy}
           className={`px-2 py-0.5 rounded transition-colors ${
             activeScenario === s.id
-              ? `bg-gray-700 ${s.color} font-bold`
+              ? `bg-gray-700 ${s.color} font-bold ring-1 ring-current/30`
               : 'bg-gray-800/50 text-gray-500 hover:text-gray-300 hover:bg-gray-800'
-          } ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
+          } ${busy ? 'opacity-40 cursor-not-allowed' : ''}`}
         >
           {s.label}
         </button>
@@ -183,12 +161,22 @@ export function BottomBar() {
 
       <div className="flex-1" />
 
+      {/* Scenario description */}
+      {scenarioDesc && (
+        <span className="text-gray-500 truncate max-w-[300px]" title={scenarioDesc}>
+          {scenarioDesc}
+        </span>
+      )}
+
       {/* Status indicators */}
       <span className="text-gray-600">
         {events.length} events
       </span>
+      {animationPlaying && (
+        <span className="text-cyan-400 animate-pulse">Playing...</span>
+      )}
       {loading && (
-        <span className="text-cyan-400 animate-pulse">Running...</span>
+        <span className="text-cyan-400 animate-pulse">Loading...</span>
       )}
     </div>
   );

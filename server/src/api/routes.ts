@@ -99,6 +99,9 @@ router.get('/download/:fileId', (req, res) => {
     const db = getDatabase();
     const queries = createQueries(db);
 
+    // Reset all nodes online so standalone retrieves work
+    queries.resetAllNodesOnline.run();
+
     const result = downloadFile(req.params.fileId, queries, STORAGE_ROOT);
 
     // Get file metadata for content-type
@@ -122,6 +125,9 @@ router.get('/download/:fileId/simulate', (req, res) => {
     ensureInit();
     const db = getDatabase();
     const queries = createQueries(db);
+
+    // Reset all nodes online so standalone retrieves work
+    queries.resetAllNodesOnline.run();
 
     const result = downloadFile(req.params.fileId, queries, STORAGE_ROOT);
 
@@ -280,6 +286,50 @@ router.post('/simulate/recover', (req, res) => {
 
 router.get('/scenarios', (_req, res) => {
   res.json(listScenarios());
+});
+
+// Apply a scenario (set constellation state)
+router.post('/scenario/apply', (req, res) => {
+  try {
+    ensureInit();
+    const db = getDatabase();
+    const queries = createQueries(db);
+
+    const scenarioId = req.body.scenarioId as string;
+    if (!scenarioId) {
+      res.status(400).json({ error: 'scenarioId field required' });
+      return;
+    }
+
+    const scenario = getScenario(scenarioId);
+    if (!scenario) {
+      res.status(404).json({ error: `Unknown scenario: ${scenarioId}` });
+      return;
+    }
+
+    // Reset all nodes online first
+    queries.resetAllNodesOnline.run();
+
+    // Apply failures
+    const affectedNodes: string[] = [];
+    for (const failure of scenario.failures) {
+      for (const satId of failure.affectedSats) {
+        queries.updateNodeStatus.run('offline', satId);
+        affectedNodes.push(satId);
+      }
+    }
+
+    res.json({
+      scenarioId: scenario.id,
+      name: scenario.name,
+      description: scenario.description,
+      affectedNodes,
+      failures: scenario.failures,
+    });
+  } catch (err: any) {
+    console.error('Scenario apply error:', err);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 router.post('/scenario', upload.single('file'), (req, res) => {

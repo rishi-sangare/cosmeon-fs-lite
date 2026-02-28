@@ -15,36 +15,39 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }>
 
 interface FileCardProps {
   file: UploadedFile;
-  onRetrieve?: (fileId: string) => void;
+  selected: boolean;
+  onToggle: (fileId: string) => void;
 }
 
-export function FileCard({ file, onRetrieve }: FileCardProps) {
+export function FileCard({ file, selected, onToggle }: FileCardProps) {
   const style = STATUS_STYLES[file.status] ?? STATUS_STYLES.stored;
   const timeStr = new Date(file.timestamp).toLocaleTimeString();
+  const canSelect = file.status === 'stored' || file.status === 'retrieved';
 
   return (
     <div className="px-3 py-2.5 border-b border-gray-800 hover:bg-gray-800/30 transition-colors">
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-gray-200 text-xs font-mono truncate max-w-[140px]" title={file.name}>
+      <div className="flex items-center gap-2 mb-1">
+        {canSelect && (
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={() => onToggle(file.fileId)}
+            className="w-3.5 h-3.5 rounded border-gray-600 bg-gray-800 text-cyan-500 focus:ring-cyan-500/30 focus:ring-offset-0 cursor-pointer shrink-0"
+          />
+        )}
+        {!canSelect && <div className="w-3.5 shrink-0" />}
+        <span className="text-gray-200 text-xs font-mono truncate flex-1" title={file.name}>
           {file.name}
         </span>
-        <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${style.bg} ${style.text}`}>
+        <span className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded shrink-0 ${style.bg} ${style.text}`}>
           {style.label}
         </span>
       </div>
-      <div className="flex items-center gap-3 text-[10px] font-mono text-gray-500">
+      <div className="flex items-center gap-3 text-[10px] font-mono text-gray-500 pl-5.5">
         <span>{formatBytes(file.size)}</span>
         <span>{file.chunkCount} chunks</span>
         <span>{timeStr}</span>
       </div>
-      {file.status === 'stored' && onRetrieve && (
-        <button
-          onClick={() => onRetrieve(file.fileId)}
-          className="mt-1.5 w-full px-2 py-1 rounded text-[10px] font-mono font-bold bg-violet-900/40 text-violet-400 hover:bg-violet-800/50 hover:text-violet-300 transition-colors"
-        >
-          RETRIEVE
-        </button>
-      )}
       {file.status === 'downloading' && (
         <div className="mt-1.5 w-full px-2 py-1 rounded text-[10px] font-mono font-bold bg-violet-900/30 text-violet-400 text-center animate-pulse">
           RETRIEVING...

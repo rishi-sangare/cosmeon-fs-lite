@@ -22,6 +22,10 @@ export function createQueries(db: Database.Database) {
     UPDATE nodes SET status = ? WHERE id = ?
   `);
 
+  const resetAllNodesOnline = db.prepare(`
+    UPDATE nodes SET status = 'online'
+  `);
+
   // --- File queries ---
 
   const insertFile = db.prepare(`
@@ -164,6 +168,7 @@ export function createQueries(db: Database.Database) {
     getAllNodes,
     getOnlineNodes,
     updateNodeStatus,
+    resetAllNodesOnline,
     seedNodes,
     // Files
     insertFile,

@@ -1,41 +1,26 @@
 import { useState, useCallback, useRef } from 'react';
 import { useCosmeonStore } from '../../store/useCosmeonStore';
-import { getPlayer } from '../../hooks/useEventStream';
-import { SATELLITES } from '../../config/constellation';
+import { enqueueAnimation } from '../../hooks/useEventStream';
 
 export function FileDropZone({ children }: { children: React.ReactNode }) {
   const [isDragging, setIsDragging] = useState(false);
   const dragCounter = useRef(0);
-  const setIsUploading = useCosmeonStore((s) => s.setIsUploading);
   const addUploadedFile = useCosmeonStore((s) => s.addUploadedFile);
   const clearEvents = useCosmeonStore((s) => s.clearEvents);
   const clearTransfers = useCosmeonStore((s) => s.clearTransfers);
   const clearSatChunks = useCosmeonStore((s) => s.clearSatChunks);
-  const setSatellites = useCosmeonStore((s) => s.setSatellites);
-  const setActiveScenario = useCosmeonStore((s) => s.setActiveScenario);
   const setFileDrawerOpen = useCosmeonStore((s) => s.setFileDrawerOpen);
 
   const handleUpload = useCallback(async (file: File) => {
-    setIsUploading(true);
-    setActiveScenario('upload');
     clearEvents();
     clearTransfers();
     clearSatChunks();
 
-    setSatellites(SATELLITES.map((s) => ({
-      id: s.id,
-      name: s.name,
-      plane: s.plane,
-      status: 'online' as const,
-      position: { x: 0, y: 0, z: 0 },
-    })));
-
     try {
       const formData = new FormData();
       formData.append('file', file, file.name);
-      formData.append('scenarioId', 'golden_path');
 
-      const res = await fetch('/api/scenario', {
+      const res = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
       });
@@ -53,19 +38,11 @@ export function FileDropZone({ children }: { children: React.ReactNode }) {
       });
 
       setFileDrawerOpen(true);
-
-      const player = getPlayer();
-      if (player) {
-        player.clear();
-        player.load(data.events);
-        player.resume();
-      }
+      enqueueAnimation(data.events);
     } catch (err) {
       console.error('[COSMEON] Upload error:', err);
-    } finally {
-      setIsUploading(false);
     }
-  }, [setIsUploading, addUploadedFile, clearEvents, clearTransfers, clearSatChunks, setSatellites, setActiveScenario, setFileDrawerOpen]);
+  }, [addUploadedFile, clearEvents, clearTransfers, clearSatChunks, setFileDrawerOpen]);
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault();

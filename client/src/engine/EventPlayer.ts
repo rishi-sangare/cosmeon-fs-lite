@@ -12,7 +12,9 @@ export class EventPlayer {
   private playbackTime = 0;
   private _speed = 1;
   private _paused = false;
+  private _completeFired = false;
   private onEvent: (event: CosmeonEvent) => void;
+  private _onComplete: (() => void) | null = null;
 
   constructor(onEvent: (event: CosmeonEvent) => void) {
     this.onEvent = onEvent;
@@ -25,6 +27,13 @@ export class EventPlayer {
   }
   get totalEvents(): number { return this.queue.length; }
   get currentIdx(): number { return this.currentIndex; }
+  get isComplete(): boolean {
+    return this.currentIndex >= this.queue.length && this.queue.length > 0;
+  }
+
+  set onComplete(cb: (() => void) | null) {
+    this._onComplete = cb;
+  }
 
   enqueue(events: CosmeonEvent[]): void {
     this.queue.push(...events);
@@ -33,6 +42,7 @@ export class EventPlayer {
   load(events: CosmeonEvent[]): void {
     this.queue = [...events];
     this.currentIndex = 0;
+    this._completeFired = false;
     this.playbackTime = events.length > 0 ? events[0].ts : 0;
   }
 
@@ -54,6 +64,12 @@ export class EventPlayer {
       }
     }
 
+    // Fire onComplete once when all events have been played
+    if (this.currentIndex >= this.queue.length && this.queue.length > 0 && !this._completeFired) {
+      this._completeFired = true;
+      this._onComplete?.();
+    }
+
     return fired;
   }
 
@@ -73,12 +89,14 @@ export class EventPlayer {
 
   reset(): void {
     this.currentIndex = 0;
+    this._completeFired = false;
     this.playbackTime = this.queue.length > 0 ? this.queue[0].ts : 0;
   }
 
   clear(): void {
     this.queue = [];
     this.currentIndex = 0;
+    this._completeFired = false;
     this.playbackTime = 0;
   }
 }

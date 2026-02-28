@@ -47,13 +47,15 @@ export function uploadFile(
 
   // 2. Split into chunks
   const { chunks: rawChunks, events: chunkEvents } = chunkFile(buffer, ts);
+  // Re-stamp chunk events with meaningful spacing
+  for (const e of chunkEvents) { e.ts = ts; ts += 100; }
   events.push(...chunkEvents);
-  ts += rawChunks.length;
 
   // 3. Hash each raw chunk
   const { hashes: rawChunkHashes, events: hashEvents } = hashChunks(rawChunks, ts);
+  // Re-stamp hash events
+  for (const e of hashEvents) { e.ts = ts; ts += 50; }
   events.push(...hashEvents);
-  ts += rawChunks.length;
 
   // 4. Erasure coding
   const erasure = new ErasureCoder(); // uses default k=4, m=2
@@ -89,7 +91,7 @@ export function uploadFile(
 
   const { allShards, parityShards, event: encodeEvent } = erasure.encodeWithEvent(dataForEncoding, ts);
   events.push(encodeEvent);
-  ts++;
+  ts += 500;
 
   // 5. Hash ALL shards (data + parity) using fileId:index for unique IDs
   // We use sha256(fileId + ":" + index + ":" + content) to guarantee uniqueness
@@ -102,26 +104,28 @@ export function uploadFile(
       // Emit hash events for parity/padded shards
       events.push({
         type: 'HASH',
-        ts: ts++,
+        ts,
         chunkIndex: i,
         hash,
         variant: 'chunk',
       });
+      ts += 50;
     }
   }
 
   // 6. Build Merkle tree from all shard hashes
   const { tree, rootHash, event: merkleEvent } = buildMerkleWithEvent(allShardHashes, ts);
   events.push(merkleEvent);
-  ts++;
+  ts += 200;
 
   // 7. Place shards on satellites via consistent hashing
   const totalShards = k + m;
   const { assignments, events: placeEvents } = placeChunksWithErasureInfo(
     fileId, k, m, satellites, ts
   );
+  // Re-stamp place events with meaningful spacing
+  for (const e of placeEvents) { e.ts = ts; ts += 200; }
   events.push(...placeEvents);
-  ts += totalShards;
 
   // 7b. Generate XFER events for ground→satellite transfers
   const xferProgressSteps = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
@@ -130,7 +134,7 @@ export function uploadFile(
     for (const progress of xferProgressSteps) {
       const xferEvent: XferEvent = {
         type: 'XFER',
-        ts: ts++,
+        ts,
         chunkIndex: i,
         from: 'ground-0',
         to: nodeId,
@@ -140,7 +144,9 @@ export function uploadFile(
         currentHop: 1,
       };
       events.push(xferEvent);
+      ts += 65;
     }
+    ts += 10; // gap between shards
   }
 
   // 8. Store chunks to disk and database
@@ -166,35 +172,40 @@ export function uploadFile(
     // Verify event
     const verifyEvent: VerifyEvent = {
       type: 'VERIFY',
-      ts: ts++,
+      ts,
       chunkIndex: i,
       node: nodeId,
       hashMatch: true,
     };
     events.push(verifyEvent);
+    ts += 100;
   }
 
-  // 9. Store metadata in database
-  queries.insertFileWithChunks(
-    {
-      id: fileId,
-      name: fileName,
-      originalName: fileName,
-      size: buffer.length,
-      chunkSize: CHUNK_SIZE,
-      chunkCount: rawChunks.length,
-      merkleRoot: rootHash,
-      erasureK: k,
-      erasureM: m,
-    },
-    dbChunks,
-    dbLocations
-  );
+  // 9. Store metadata in database (skip if file already exists — same content = same hash)
+  const existingFile = queries.getFile.get(fileId) as any;
+  if (!existingFile) {
+    queries.insertFileWithChunks(
+      {
+        id: fileId,
+        name: fileName,
+        originalName: fileName,
+        size: buffer.length,
+        chunkSize: CHUNK_SIZE,
+        chunkCount: rawChunks.length,
+        merkleRoot: rootHash,
+        erasureK: k,
+        erasureM: m,
+      },
+      dbChunks,
+      dbLocations
+    );
+  }
 
   // 10. Done event
+  ts += 200;
   const doneEvent: DoneEvent = {
     type: 'DONE',
-    ts: ts++,
+    ts,
     fileId,
     totalChunks: totalShards,
     merkleRoot: rootHash,
@@ -245,13 +256,14 @@ export function downloadFile(
     if (!node || node.status !== 'online') {
       events.push({
         type: 'ROUTE',
-        ts: ts++,
+        ts,
         chunkIndex,
         path: [nodeId],
         hops: 0,
         method: 'direct',
         latencyMs: 0,
       });
+      ts += 50;
       continue; // Node offline, skip this shard
     }
 
@@ -269,11 +281,12 @@ export function downloadFile(
 
     events.push({
       type: 'VERIFY',
-      ts: ts++,
+      ts,
       chunkIndex,
       node: nodeId,
       hashMatch,
     });
+    ts += 100;
 
     if (hashMatch) {
       shards[chunkIndex] = data;
@@ -284,7 +297,7 @@ export function downloadFile(
       for (const progress of dlXferSteps) {
         const xferEvent: XferEvent = {
           type: 'XFER',
-          ts: ts++,
+          ts,
           chunkIndex,
           from: nodeId,
           to: 'ground-0',
@@ -294,7 +307,9 @@ export function downloadFile(
           currentHop: 1,
         };
         events.push(xferEvent);
+        ts += 65;
       }
+      ts += 10; // gap between shards
     }
   }
 
@@ -314,7 +329,7 @@ export function downloadFile(
     const { dataShards: decoded, event: decodeEvent } = erasure.decodeWithEvent(shards, ts);
     dataShards = decoded;
     events.push(decodeEvent);
-    ts++;
+    ts += 500;
   } else {
     // All data shards present, no decode needed
     dataShards = shards.slice(0, k) as Buffer[];
@@ -331,20 +346,22 @@ export function downloadFile(
 
   events.push({
     type: 'VERIFY',
-    ts: ts++,
+    ts,
     chunkIndex: -1,
     node: 'ground',
     hashMatch: fileHashMatch,
   });
+  ts += 100;
 
   if (!fileHashMatch) {
     throw new Error('File hash mismatch after reconstruction');
   }
 
   // 8. Done
+  ts += 200;
   events.push({
     type: 'DONE',
-    ts: ts++,
+    ts,
     fileId,
     totalChunks: totalShards,
     merkleRoot: file.merkle_root,

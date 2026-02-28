@@ -1,7 +1,6 @@
-import { useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useCosmeonStore } from '../../store/useCosmeonStore';
-import { getPlayer } from '../../hooks/useEventStream';
-import { SATELLITES } from '../../config/constellation';
+import { enqueueAnimation } from '../../hooks/useEventStream';
 import { FileCard } from './FileCard';
 
 export function FileDrawer() {
@@ -9,45 +8,70 @@ export function FileDrawer() {
   const setOpen = useCosmeonStore((s) => s.setFileDrawerOpen);
   const files = useCosmeonStore((s) => s.uploadedFiles);
   const updateFileStatus = useCosmeonStore((s) => s.updateFileStatus);
+  const animationPlaying = useCosmeonStore((s) => s.animationPlaying);
   const clearEvents = useCosmeonStore((s) => s.clearEvents);
   const clearTransfers = useCosmeonStore((s) => s.clearTransfers);
   const clearSatChunks = useCosmeonStore((s) => s.clearSatChunks);
-  const setSatellites = useCosmeonStore((s) => s.setSatellites);
-  const setActiveScenario = useCosmeonStore((s) => s.setActiveScenario);
 
-  const handleRetrieve = useCallback(async (fileId: string) => {
-    updateFileStatus(fileId, 'downloading');
-    setActiveScenario('download');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [retrieveError, setRetrieveError] = useState<string | null>(null);
+
+  const toggleSelection = useCallback((fileId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(fileId)) next.delete(fileId);
+      else next.add(fileId);
+      return next;
+    });
+  }, []);
+
+  const handleRetrieveSelected = useCallback(async () => {
+    setRetrieveError(null);
     clearEvents();
     clearTransfers();
     clearSatChunks();
 
-    setSatellites(SATELLITES.map((s) => ({
-      id: s.id,
-      name: s.name,
-      plane: s.plane,
-      status: 'online' as const,
-      position: { x: 0, y: 0, z: 0 },
-    })));
+    const selected = files.filter((f) => selectedIds.has(f.fileId));
+    if (selected.length === 0) return;
 
-    try {
-      const res = await fetch(`/api/download/${fileId}/simulate`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-
-      const player = getPlayer();
-      if (player) {
-        player.clear();
-        player.load(data.events);
-        player.resume();
-      }
-
-      updateFileStatus(fileId, 'retrieved');
-    } catch (err) {
-      console.error('[COSMEON] Retrieve error:', err);
-      updateFileStatus(fileId, 'stored');
+    // Mark all as downloading
+    for (const f of selected) {
+      updateFileStatus(f.fileId, 'downloading');
     }
-  }, [updateFileStatus, setActiveScenario, clearEvents, clearTransfers, clearSatChunks, setSatellites]);
+
+    for (const f of selected) {
+      try {
+        // Call simulate endpoint
+        const res = await fetch(`/api/download/${f.fileId}/simulate`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        // Enqueue animation; on completion, trigger browser download
+        enqueueAnimation(data.events, () => {
+          // Trigger actual browser download
+          const link = document.createElement('a');
+          link.href = `/api/download/${f.fileId}`;
+          link.download = f.name;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+
+          updateFileStatus(f.fileId, 'retrieved');
+        });
+      } catch (err: any) {
+        console.error(`[COSMEON] Retrieve error for ${f.fileId}:`, err);
+        setRetrieveError(`Failed to retrieve ${f.name}: ${err.message}`);
+        updateFileStatus(f.fileId, 'stored');
+      }
+    }
+
+    // Clear selection
+    setSelectedIds(new Set());
+  }, [selectedIds, files, updateFileStatus, clearEvents, clearTransfers, clearSatChunks]);
+
+  const selectableCount = files.filter(
+    (f) => (f.status === 'stored' || f.status === 'retrieved') && selectedIds.has(f.fileId)
+  ).length;
 
   return (
     <>
@@ -84,6 +108,19 @@ export function FileDrawer() {
           </button>
         </div>
 
+        {/* Error message */}
+        {retrieveError && (
+          <div className="px-3 py-2 bg-red-900/30 border-b border-red-800/50 text-red-400 text-[10px] font-mono">
+            {retrieveError}
+            <button
+              onClick={() => setRetrieveError(null)}
+              className="ml-2 text-red-500 hover:text-red-300"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {/* File list */}
         <div className="flex-1 overflow-y-auto">
           {files.length === 0 ? (
@@ -94,10 +131,28 @@ export function FileDrawer() {
             </div>
           ) : (
             files.map((f) => (
-              <FileCard key={f.fileId} file={f} onRetrieve={handleRetrieve} />
+              <FileCard
+                key={f.fileId}
+                file={f}
+                selected={selectedIds.has(f.fileId)}
+                onToggle={toggleSelection}
+              />
             ))
           )}
         </div>
+
+        {/* Retrieve selected button */}
+        {selectableCount > 0 && (
+          <div className="px-3 py-2 border-t border-gray-700 shrink-0">
+            <button
+              onClick={handleRetrieveSelected}
+              disabled={animationPlaying}
+              className="w-full px-3 py-1.5 rounded text-[10px] font-mono font-bold bg-violet-900/50 text-violet-400 hover:bg-violet-800/50 hover:text-violet-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              RETRIEVE SELECTED ({selectableCount})
+            </button>
+          </div>
+        )}
       </div>
     </>
   );
