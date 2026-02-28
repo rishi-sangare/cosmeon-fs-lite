@@ -21,7 +21,7 @@ export function DetailsPage() {
   const onlineCount = satellites.filter((s) => s.status === 'online').length;
   const offlineCount = satellites.filter((s) => s.status !== 'online').length;
   const activeXfers = xferEvents.filter((e) => e.progress > 0 && e.progress < 1).length;
-  const totalChunks = Object.values(satChunks).reduce((a, b) => a + b, 0);
+  const totalChunks = uploadedFiles.reduce((a, f) => a + f.chunkCount, 0);
 
   return (
     <div className="w-full h-full flex flex-col">

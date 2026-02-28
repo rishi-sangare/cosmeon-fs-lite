@@ -62,31 +62,18 @@ export function uploadFile(
   const k = erasure.k;
   const m = erasure.m;
 
-  // We need exactly k data shards for encoding.
-  // If we have fewer raw chunks than k, pad with unique content
-  // (include shard index in padding to avoid hash collisions).
-  const shardSize = rawChunks.length > 0
-    ? Math.max(...rawChunks.map((c) => c.length))
-    : CHUNK_SIZE;
-
+  // Split the original buffer into exactly k equal-sized data shards.
+  // This correctly handles files of any size (more or fewer chunks than k).
+  const shardSize = Math.ceil(buffer.length / k);
   const dataForEncoding: Buffer[] = [];
   for (let i = 0; i < k; i++) {
-    if (i < rawChunks.length) {
-      // Normalize to shardSize
-      if (rawChunks[i].length === shardSize) {
-        dataForEncoding.push(rawChunks[i]);
-      } else {
-        const padded = Buffer.alloc(shardSize);
-        rawChunks[i].copy(padded);
-        dataForEncoding.push(padded);
-      }
-    } else {
-      // Pad shard — include index in first bytes to make unique
-      const padded = Buffer.alloc(shardSize);
-      // Write a marker so padded shards have unique hashes
-      padded.writeUInt32BE(0xDEAD0000 + i, 0);
-      dataForEncoding.push(padded);
+    const start = i * shardSize;
+    const end = Math.min(start + shardSize, buffer.length);
+    const shard = Buffer.alloc(shardSize); // zero-padded
+    if (start < buffer.length) {
+      buffer.copy(shard, 0, start, end);
     }
+    dataForEncoding.push(shard);
   }
 
   const { allShards, parityShards, event: encodeEvent } = erasure.encodeWithEvent(dataForEncoding, ts);

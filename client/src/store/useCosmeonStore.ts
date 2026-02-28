@@ -4,6 +4,7 @@
 
 import { create } from 'zustand';
 import type { CosmeonEvent } from '../../../shared/types.js';
+import { SATELLITES } from '../config/constellation';
 
 export interface SatelliteState {
   id: string;
@@ -12,6 +13,14 @@ export interface SatelliteState {
   status: 'online' | 'offline' | 'degraded';
   position: { x: number; y: number; z: number };
 }
+
+const INITIAL_SATELLITES: SatelliteState[] = SATELLITES.map((s) => ({
+  id: s.id,
+  name: s.name,
+  plane: s.plane,
+  status: 'online' as const,
+  position: { x: 0, y: 0, z: 0 },
+}));
 
 export interface TransferParticle {
   id: string;
@@ -116,7 +125,7 @@ export const useCosmeonStore = create<CosmeonStore>((set) => ({
   playbackPaused: false,
 
   // Satellites
-  satellites: [],
+  satellites: INITIAL_SATELLITES,
   setSatellites: (sats) => set({ satellites: sats }),
   updateSatStatus: (id, status) =>
     set((s) => ({

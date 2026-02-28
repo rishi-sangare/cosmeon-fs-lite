@@ -35,7 +35,13 @@
       "Bash(npm:*)",
       "Bash(dd:*)",
       "Bash(npx tsc:*)",
-      "mcp__plugin_playwright_playwright__browser_install"
+      "mcp__plugin_playwright_playwright__browser_install",
+      "Bash(rm:*)",
+      "Bash(echo Test file for COSMEON end-to-end validation $\\(date\\):*)",
+      "mcp__plugin_playwright_playwright__browser_file_upload",
+      "mcp__plugin_playwright_playwright__browser_run_code",
+      "mcp__plugin_playwright_playwright__browser_evaluate",
+      "mcp__plugin_playwright_playwright__browser_press_key"
     ]
   }
 }
