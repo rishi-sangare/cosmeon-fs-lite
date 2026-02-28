@@ -18,7 +18,19 @@
       "Bash(node:*)",
       "Bash(/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe:*)",
       "Bash(kill:*)",
-      "Bash(mv:*)"
+      "Bash(mv:*)",
+      "Bash(npm create:*)",
+      "Bash(mkdir:*)",
+      "Bash(npx vite:*)",
+      "mcp__plugin_playwright_playwright__browser_take_screenshot",
+      "Bash(lsof:*)",
+      "Bash(netstat:*)",
+      "Bash(powershell:*)",
+      "Bash(/mnt/c/Windows/System32/netstat.exe:*)",
+      "Bash(ps:*)",
+      "Bash(kill 105220:*)",
+      "Bash(/mnt/c/Windows/System32/taskkill.exe:*)",
+      "Bash(cmd.exe:*)"
     ]
   }
 }

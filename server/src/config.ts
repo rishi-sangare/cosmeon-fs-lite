@@ -38,7 +38,7 @@ export const LATENCY_INTRA_PLANE_S = 0.010;  // 10ms
 export const LATENCY_CROSS_PLANE_S = 0.015;  // 15ms
 
 // --- Server ---
-export const SERVER_PORT = 3001;
+export const SERVER_PORT = Number(process.env.PORT) || 3001;
 export const UPLOAD_MAX_SIZE = 50 * 1024 * 1024; // 50MB
 
 // --- Storage paths ---
