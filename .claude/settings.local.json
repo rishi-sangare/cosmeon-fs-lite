@@ -32,7 +32,8 @@
       "Bash(/mnt/c/Windows/System32/taskkill.exe:*)",
       "Bash(cmd.exe:*)",
       "Bash(git:*)",
-      "Bash(npm:*)"
+      "Bash(npm:*)",
+      "Bash(dd:*)"
     ]
   }
 }

@@ -62,10 +62,11 @@ export function planChunkFetch(
   satellites: Satellite[],
   contacts: Contact[],
   tNow: number,
-  k: number
+  k: number,
+  baseTs?: number
 ): RelayResult {
   const events: CosmeonEvent[] = [];
-  const baseTs = Date.now();
+  baseTs = baseTs ?? Date.now();
   let tsOffset = 0;
 
   const contactIndex = buildContactIndex(contacts);

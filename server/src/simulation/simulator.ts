@@ -146,13 +146,20 @@ export function runSimulation(
 
       // Plan fetch with relay awareness
       const file = queries.getFile.get(fileId) as any;
+      // Compute next timestamp after all existing events so download events
+      // share the same sequential timeline as upload/impact events.
+      const nextTs = events.length > 0
+        ? Math.max(...events.map(e => e.ts)) + 1
+        : 0;
+
       const fetchResult = planChunkFetch(
         chunkLocations,
         constellation.groundStation,
         constellation.satellites,
         contacts,
         scenario.failures.length > 0 ? scenario.failures[0].ts + 10 : 0,
-        file?.erasure_k ?? 4
+        file?.erasure_k ?? 4,
+        nextTs
       );
       events.push(...fetchResult.events);
       downloadEventCount += fetchResult.events.length;

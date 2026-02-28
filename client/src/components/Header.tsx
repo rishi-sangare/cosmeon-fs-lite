@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useCosmeonStore } from '../store/useCosmeonStore';
 
 const SPEED_PRESETS = [0.1, 0.5, 1, 2, 5, 10];
@@ -86,8 +87,8 @@ export function Header() {
       <div className="flex-1" />
 
       {/* Nav */}
-      <a href="/" className="text-gray-500 hover:text-gray-300">Mission</a>
-      <a href="/details" className="text-gray-500 hover:text-gray-300">Details</a>
+      <Link to="/" className="text-gray-500 hover:text-gray-300">Mission</Link>
+      <Link to="/details" className="text-gray-500 hover:text-gray-300">Details</Link>
     </header>
   );
 }
