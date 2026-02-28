@@ -50,21 +50,29 @@ export function useEventStream() {
 
     if (event.type === 'XFER') {
       const transferId = `xfer-${event.chunkIndex}-${event.from}-${event.to}`;
-      if (event.progress === 0) {
+      const existing = useCosmeonStore.getState().transfers.find((t) => t.id === transferId);
+
+      if (event.progress >= 1) {
+        endTransfer(transferId);
+      } else if (!existing) {
+        // First time seeing this transfer — create particle regardless of progress value
         startTransfer({
           id: transferId,
           active: true,
           fromId: event.from,
           toId: event.to,
           chunkIndex: event.chunkIndex,
-          progress: 0,
+          progress: event.progress,
+          targetProgress: event.progress,
           hopType: event.hopType,
         });
-      } else if (event.progress >= 1) {
-        endTransfer(transferId);
       } else {
         updateTransfer(transferId, event.progress);
       }
+    }
+
+    if (event.type === 'PLACE') {
+      useCosmeonStore.getState().incrementSatChunks(event.targetSat);
     }
 
     if (event.type === 'IMPACT') {

@@ -11,7 +11,7 @@ import { buildMerkleWithEvent } from './merkle.js';
 import { placeChunksWithErasureInfo } from './placement.js';
 import { CHUNK_SIZE } from '../config.js';
 import type { Queries } from '../db/queries.js';
-import type { CosmeonEvent, SatelliteConfig, VerifyEvent, DoneEvent } from '../../../shared/types.js';
+import type { CosmeonEvent, SatelliteConfig, VerifyEvent, DoneEvent, XferEvent } from '../../../shared/types.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -122,6 +122,26 @@ export function uploadFile(
   );
   events.push(...placeEvents);
   ts += totalShards;
+
+  // 7b. Generate XFER events for ground→satellite transfers
+  const xferProgressSteps = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
+  for (let i = 0; i < totalShards; i++) {
+    const nodeId = assignments.get(i)!;
+    for (const progress of xferProgressSteps) {
+      const xferEvent: XferEvent = {
+        type: 'XFER',
+        ts: ts++,
+        chunkIndex: i,
+        from: 'ground-0',
+        to: nodeId,
+        hopType: 'ground_sat',
+        progress,
+        totalHops: 1,
+        currentHop: 1,
+      };
+      events.push(xferEvent);
+    }
+  }
 
   // 8. Store chunks to disk and database
   const dbChunks: { id: string; index: number; size: number; isParity: boolean }[] = [];
@@ -258,6 +278,23 @@ export function downloadFile(
     if (hashMatch) {
       shards[chunkIndex] = data;
       availableCount++;
+
+      // Generate XFER events for satellite→ground transfer
+      const dlXferSteps = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
+      for (const progress of dlXferSteps) {
+        const xferEvent: XferEvent = {
+          type: 'XFER',
+          ts: ts++,
+          chunkIndex,
+          from: nodeId,
+          to: 'ground-0',
+          hopType: 'ground_sat',
+          progress,
+          totalHops: 1,
+          currentHop: 1,
+        };
+        events.push(xferEvent);
+      }
     }
   }
 

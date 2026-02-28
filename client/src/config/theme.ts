@@ -39,4 +39,5 @@ export const COLORS = {
 
 export const EARTH_RADIUS = 1; // normalized scene units
 export const ORBITAL_RADIUS = 1.087; // 6921/6371 ≈ 1.087 in normalized units
+export const SAT_VISUAL_RADIUS = 1.3; // exaggerated orbital radius for visual clarity
 export const SCENE_SCALE = 1 / 6371; // km to scene units

@@ -33,7 +33,9 @@
       "Bash(cmd.exe:*)",
       "Bash(git:*)",
       "Bash(npm:*)",
-      "Bash(dd:*)"
+      "Bash(dd:*)",
+      "Bash(npx tsc:*)",
+      "mcp__plugin_playwright_playwright__browser_install"
     ]
   }
 }

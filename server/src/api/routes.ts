@@ -115,6 +115,27 @@ router.get('/download/:fileId', (req, res) => {
   }
 });
 
+// --- Download simulation (events only, no binary) ---
+
+router.get('/download/:fileId/simulate', (req, res) => {
+  try {
+    ensureInit();
+    const db = getDatabase();
+    const queries = createQueries(db);
+
+    const result = downloadFile(req.params.fileId, queries, STORAGE_ROOT);
+
+    res.json({
+      fileId: req.params.fileId,
+      events: result.events,
+      chunkCount: result.events.filter((e: any) => e.type === 'CHUNK').length,
+    });
+  } catch (err: any) {
+    console.error('Download simulation error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // --- File listing ---
 
 router.get('/files', (_req, res) => {

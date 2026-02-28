@@ -159,7 +159,22 @@ export function planChunkFetch(
       };
       events.push(routeEvent);
 
-      // XFER event: single hop ground ← sat
+      // XFER start event (progress=0) — creates the particle
+      tsOffset += 1;
+      const xferStart: XferEvent = {
+        type: 'XFER',
+        ts: baseTs + tsOffset,
+        chunkIndex: req.chunkIndex,
+        from: req.nodeId,
+        to: groundStation.id,
+        hopType: 'ground_sat',
+        progress: 0,
+        totalHops: 1,
+        currentHop: 0,
+      };
+      events.push(xferStart);
+
+      // XFER completion event
       tsOffset += 1;
       const xferEvent: XferEvent = {
         type: 'XFER',
@@ -188,6 +203,36 @@ export function planChunkFetch(
 
       // XFER events for each hop (reverse: sat → ... → ground)
       const reversePath = [...req.route.path].reverse();
+
+      // Emit start event (progress=0) for the first hop to create the particle
+      {
+        tsOffset += 1;
+        const from = reversePath[0].nodeId;
+        const to = reversePath[1].nodeId;
+        let hopType: XferEvent['hopType'] = 'cross_plane';
+        if (from === groundStation.id || to === groundStation.id) {
+          hopType = 'ground_sat';
+        } else {
+          const satFrom = satellites.find((s) => s.id === from);
+          const satTo = satellites.find((s) => s.id === to);
+          if (satFrom && satTo && satFrom.plane === satTo.plane) {
+            hopType = 'intra_plane';
+          }
+        }
+        const xferStart: XferEvent = {
+          type: 'XFER',
+          ts: baseTs + tsOffset,
+          chunkIndex: req.chunkIndex,
+          from,
+          to,
+          hopType,
+          progress: 0,
+          totalHops: reversePath.length - 1,
+          currentHop: 0,
+        };
+        events.push(xferStart);
+      }
+
       for (let h = 0; h < reversePath.length - 1; h++) {
         tsOffset += 1;
         const from = reversePath[h].nodeId;

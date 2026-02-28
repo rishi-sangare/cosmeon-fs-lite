@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { Line } from '@react-three/drei';
 import * as THREE from 'three';
-import { ORBITAL_RADIUS, SCENE_SCALE } from '../../config/theme';
-import { SATELLITES, NUM_PLANES, planeRaanOffset, INCLINATION_RAD } from '../../config/constellation';
+import { SAT_VISUAL_RADIUS } from '../../config/theme';
+import { NUM_PLANES, planeRaanOffset, INCLINATION_RAD } from '../../config/constellation';
 
 export function OrbitalPaths() {
   const planes = useMemo(() => {
@@ -14,7 +14,7 @@ export function OrbitalPaths() {
 
       for (let a = 0; a <= 360; a += 2) {
         const rad = (a * Math.PI) / 180;
-        const r = ORBITAL_RADIUS;
+        const r = SAT_VISUAL_RADIUS;
 
         const xOrb = r * Math.cos(rad);
         const yOrb = r * Math.sin(rad);
@@ -46,10 +46,10 @@ export function OrbitalPaths() {
         <Line
           key={i}
           points={points}
-          color="#ffffff"
+          color="#00e0ff"
           transparent
-          opacity={0.08}
-          lineWidth={1}
+          opacity={0.2}
+          lineWidth={1.5}
         />
       ))}
     </group>

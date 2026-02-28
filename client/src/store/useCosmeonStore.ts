@@ -20,7 +20,17 @@ export interface TransferParticle {
   toId: string;
   chunkIndex: number;
   progress: number;
+  targetProgress: number;
   hopType: 'ground_sat' | 'intra_plane' | 'cross_plane';
+}
+
+export interface UploadedFile {
+  fileId: string;
+  name: string;
+  size: number;
+  chunkCount: number;
+  timestamp: number;
+  status: 'uploading' | 'stored' | 'downloading' | 'retrieved';
 }
 
 interface CosmeonStore {
@@ -37,6 +47,17 @@ interface CosmeonStore {
   satellites: SatelliteState[];
   setSatellites: (sats: SatelliteState[]) => void;
   updateSatStatus: (id: string, status: SatelliteState['status']) => void;
+
+  // Satellite hover/select
+  hoveredSatId: string | null;
+  selectedSatId: string | null;
+  setHoveredSatId: (id: string | null) => void;
+  setSelectedSatId: (id: string | null) => void;
+
+  // Chunk tracking per satellite
+  satChunks: Record<string, number>;
+  incrementSatChunks: (satId: string) => void;
+  clearSatChunks: () => void;
 
   // Events / Log
   events: CosmeonEvent[];
@@ -58,6 +79,17 @@ interface CosmeonStore {
   // File
   activeFileId: string | null;
   setActiveFileId: (id: string | null) => void;
+
+  // Uploaded files
+  uploadedFiles: UploadedFile[];
+  addUploadedFile: (f: UploadedFile) => void;
+  updateFileStatus: (fileId: string, status: UploadedFile['status']) => void;
+  isUploading: boolean;
+  setIsUploading: (v: boolean) => void;
+
+  // File drawer
+  fileDrawerOpen: boolean;
+  setFileDrawerOpen: (v: boolean) => void;
 
   // Orbital controls
   setOrbitalTime: (t: number) => void;
@@ -89,6 +121,20 @@ export const useCosmeonStore = create<CosmeonStore>((set) => ({
       ),
     })),
 
+  // Hover/select
+  hoveredSatId: null,
+  selectedSatId: null,
+  setHoveredSatId: (id) => set({ hoveredSatId: id }),
+  setSelectedSatId: (id) => set({ selectedSatId: id }),
+
+  // Chunk tracking
+  satChunks: {},
+  incrementSatChunks: (satId) =>
+    set((s) => ({
+      satChunks: { ...s.satChunks, [satId]: (s.satChunks[satId] ?? 0) + 1 },
+    })),
+  clearSatChunks: () => set({ satChunks: {} }),
+
   // Events
   events: [],
   addEvent: (event) => set((s) => ({ events: [...s.events, event] })),
@@ -102,7 +148,7 @@ export const useCosmeonStore = create<CosmeonStore>((set) => ({
   updateTransfer: (id, progress) =>
     set((s) => ({
       transfers: s.transfers.map((t) =>
-        t.id === id ? { ...t, progress } : t
+        t.id === id ? { ...t, targetProgress: progress } : t
       ),
     })),
   endTransfer: (id) =>
@@ -118,6 +164,23 @@ export const useCosmeonStore = create<CosmeonStore>((set) => ({
   // File
   activeFileId: null,
   setActiveFileId: (id) => set({ activeFileId: id }),
+
+  // Uploaded files
+  uploadedFiles: [],
+  addUploadedFile: (f) =>
+    set((s) => ({ uploadedFiles: [...s.uploadedFiles, f] })),
+  updateFileStatus: (fileId, status) =>
+    set((s) => ({
+      uploadedFiles: s.uploadedFiles.map((f) =>
+        f.fileId === fileId ? { ...f, status } : f
+      ),
+    })),
+  isUploading: false,
+  setIsUploading: (v) => set({ isUploading: v }),
+
+  // File drawer
+  fileDrawerOpen: false,
+  setFileDrawerOpen: (v) => set({ fileDrawerOpen: v }),
 
   // Controls
   setOrbitalTime: (t) => set({ orbitalTime: t }),
