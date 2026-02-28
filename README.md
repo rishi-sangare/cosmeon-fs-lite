@@ -12,7 +12,7 @@ COSMEON FS-LITE is a full-stack simulation of a satellite constellation file sys
 
 ### Prerequisites
 
-- **Node.js** >= 18 (tested with v22)
+- **Node.js** >= 20.19 or >= 22.12 (tested with v22.22.0)
 - **npm** >= 9
 
 ### 1. Install Dependencies
@@ -34,7 +34,7 @@ cd server
 npm run dev
 ```
 
-The server starts on **http://localhost:3001** with REST API + WebSocket.
+The server starts on **http://localhost:4000** with REST API + WebSocket.
 
 ### 3. Start the Frontend
 

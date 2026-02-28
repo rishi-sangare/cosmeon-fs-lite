@@ -31,7 +31,8 @@
       "Bash(kill 105220:*)",
       "Bash(/mnt/c/Windows/System32/taskkill.exe:*)",
       "Bash(cmd.exe:*)",
-      "Bash(git:*)"
+      "Bash(git:*)",
+      "Bash(npm:*)"
     ]
   }
 }
