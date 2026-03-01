@@ -280,6 +280,27 @@ export function downloadFile(
   // 2. Get chunk locations
   const locations = queries.getChunkLocations.all(fileId) as any[];
 
+  // 2b. Rebuild Merkle tree from stored shard hashes and verify root
+  const storedShardHashes: string[] = new Array(totalShards).fill('');
+  for (const loc of locations) {
+    storedShardHashes[loc.chunk_index as number] = loc.chunk_id as string;
+  }
+  const { rootHash: computedRoot } = buildMerkleWithEvent(storedShardHashes, ts);
+
+  const merkleRootMatch = computedRoot === file.merkle_root;
+  events.push({
+    type: 'VERIFY',
+    ts,
+    chunkIndex: -1,
+    node: 'merkle_tree',
+    hashMatch: merkleRootMatch,
+  });
+  ts += 100;
+
+  if (!merkleRootMatch) {
+    throw new Error('Merkle root mismatch: stored shard hashes do not match file merkle root');
+  }
+
   // 3. Read available shards
   const shards: (Buffer | null)[] = new Array(totalShards).fill(null);
   let availableCount = 0;
@@ -303,85 +324,21 @@ export function downloadFile(
         const route = cgrRoute(groundId, nodeId, routeTime, [], contactIndex);
 
         if (route && route.hopCount > 0) {
-          // Route found — read shard from disk (data is still there, satellite is just unreachable directly)
-          const chunkPath = path.join(storageRoot, nodeId, 'chunks', `${chunkId}.chunk`);
-          if (!fs.existsSync(chunkPath)) {
-            // Shard file missing even on disk — skip
-            events.push({
-              type: 'ROUTE',
-              ts,
-              chunkIndex,
-              path: [nodeId],
-              hops: 0,
-              method: 'dtn_wait',
-              latencyMs: 0,
-            });
-            ts += 50;
-            dtnWaitCount++;
-            continue;
-          }
-
-          const data = fs.readFileSync(chunkPath);
-
-          // Verify hash
-          const contentHash = sha256(`${fileId}:shard:${chunkIndex}:${sha256(data)}`);
-          const hashMatch = contentHash === chunkId;
-
+          // Route exists but satellite is offline — shard is physically unreachable.
+          // Emit ROUTE event for visualization but do NOT read data from disk.
+          // The shard stays null; erasure coding must recover it (or download fails).
+          const routePath = route.path.map(p => p.nodeId);
           events.push({
-            type: 'VERIFY',
+            type: 'ROUTE',
             ts,
             chunkIndex,
-            node: nodeId,
-            hashMatch,
+            path: routePath,
+            hops: route.hopCount,
+            method: 'dtn_wait',
+            latencyMs: route.totalLatencyMs,
           });
-          ts += 100;
-
-          if (hashMatch) {
-            shards[chunkIndex] = data;
-            availableCount++;
-            relayCount++;
-            hopsUsed.push(route.hopCount);
-
-            // Emit ROUTE event with relay method
-            const routePath = route.path.map(p => p.nodeId);
-            const routeEvent: RouteEvent = {
-              type: 'ROUTE',
-              ts,
-              chunkIndex,
-              path: routePath,
-              hops: route.hopCount,
-              method: 'relay',
-              latencyMs: route.totalLatencyMs,
-            };
-            events.push(routeEvent);
-            ts += 50;
-
-            // Emit XFER events for each hop in the relay path
-            const totalHops = route.path.length - 1;
-            for (let hop = 0; hop < totalHops; hop++) {
-              const fromNode = route.path[hop].nodeId;
-              const toNode = route.path[hop + 1].nodeId;
-              const hopType = inferHopType(fromNode, toNode, satPlaneMap);
-
-              const xferSteps = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
-              for (const progress of xferSteps) {
-                const xferEvent: XferEvent = {
-                  type: 'XFER',
-                  ts,
-                  chunkIndex,
-                  from: fromNode,
-                  to: toNode,
-                  hopType,
-                  progress,
-                  totalHops,
-                  currentHop: hop + 1,
-                };
-                events.push(xferEvent);
-                ts += 65;
-              }
-              ts += 10;
-            }
-          }
+          ts += 50;
+          dtnWaitCount++;
         } else {
           // No relay route found — shard unavailable
           events.push({

@@ -172,6 +172,54 @@ describe('Download pipeline', () => {
   it('should throw for non-existent file', () => {
     expect(() => downloadFile('nonexistent-hash', queries, tempDir)).toThrow('File not found');
   });
+
+  it('should emit Merkle root verification event during download', () => {
+    const original = Buffer.from('Merkle root verification test content.');
+    const uploadResult = uploadFile(original, 'merkle-check.txt', DEFAULT_CONSTELLATION.satellites, queries, tempDir);
+
+    const downloadResult = downloadFile(uploadResult.fileId, queries, tempDir);
+
+    // Find the Merkle root VERIFY event
+    const merkleVerifyEvent = downloadResult.events.find(
+      (e) => e.type === 'VERIFY' && (e as any).node === 'merkle_tree'
+    );
+    expect(merkleVerifyEvent).toBeDefined();
+    expect((merkleVerifyEvent as any).chunkIndex).toBe(-1);
+    expect((merkleVerifyEvent as any).hashMatch).toBe(true);
+
+    // It should appear before any per-shard VERIFY events
+    const merkleIdx = downloadResult.events.indexOf(merkleVerifyEvent!);
+    const firstShardVerify = downloadResult.events.findIndex(
+      (e) => e.type === 'VERIFY' && (e as any).node !== 'merkle_tree' && (e as any).node !== 'ground'
+    );
+    expect(merkleIdx).toBeLessThan(firstShardVerify);
+  });
+});
+
+describe('Scenario-accurate download behavior', () => {
+  it('should fail download when 3 of 6 satellites are offline (data_mule)', () => {
+    const original = Buffer.from('Data mule scenario test — 3 sats offline should fail.');
+    const uploadResult = uploadFile(original, 'mule.txt', DEFAULT_CONSTELLATION.satellites, queries, tempDir);
+
+    // data_mule: sat-p0-1, sat-p0-2, sat-p1-2 go offline
+    queries.updateNodeStatus.run('offline', 'sat-p0-1');
+    queries.updateNodeStatus.run('offline', 'sat-p0-2');
+    queries.updateNodeStatus.run('offline', 'sat-p1-2');
+
+    expect(() => downloadFile(uploadResult.fileId, queries, tempDir)).toThrow('Not enough shards');
+  });
+
+  it('should succeed via erasure coding when 2 of 6 satellites are offline (eclipse)', () => {
+    const original = Buffer.from('Eclipse scenario test — 2 sats offline, erasure saves the day.');
+    const uploadResult = uploadFile(original, 'eclipse.txt', DEFAULT_CONSTELLATION.satellites, queries, tempDir);
+
+    // partial_eclipse: sat-p0-2, sat-p1-1 go offline
+    queries.updateNodeStatus.run('offline', 'sat-p0-2');
+    queries.updateNodeStatus.run('offline', 'sat-p1-1');
+
+    const downloadResult = downloadFile(uploadResult.fileId, queries, tempDir);
+    expect(downloadResult.buffer.equals(original)).toBe(true);
+  });
 });
 
 describe('Upload + Download larger file', () => {

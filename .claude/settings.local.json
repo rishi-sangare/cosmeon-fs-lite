@@ -50,7 +50,10 @@
       "Bash(__NEW_LINE_9779ba8dc371e3f1__:*)",
       "Bash(__NEW_LINE_1fae35f1e87db5e8__:*)",
       "Bash(__NEW_LINE_873bbeb0b1b1279b__ echo:*)",
-      "mcp__plugin_playwright_playwright__browser_resize"
+      "mcp__plugin_playwright_playwright__browser_resize",
+      "Bash(cygpath:*)",
+      "mcp__plugin_playwright_playwright__browser_console_messages",
+      "mcp__plugin_playwright_playwright__browser_network_requests"
     ]
   }
 }
