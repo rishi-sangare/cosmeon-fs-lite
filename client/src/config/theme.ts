@@ -25,8 +25,9 @@ export const COLORS = {
     VERIFY: '#22c55e',
     IMPACT: '#ef4444',
     DAMAGE: '#fbbf24',
-    DTN:    '#fbbf24',
-    DONE:   '#22c55e',
+    DTN:      '#fbbf24',
+    RECOVERY: '#22d3ee',
+    DONE:     '#22c55e',
   },
   scene: {
     globeWire:    '#1a1a2e',
