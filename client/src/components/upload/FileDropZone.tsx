@@ -29,6 +29,7 @@ export function FileDropZone({ children }: { children: React.ReactNode }) {
 
       const chunkCount = data.events?.filter((e: any) => e.type === 'CHUNK').length ?? 0;
       addUploadedFile({
+        uploadId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
         fileId: data.fileId,
         name: file.name,
         size: file.size,
@@ -60,14 +61,14 @@ export function FileDropZone({ children }: { children: React.ReactNode }) {
     e.preventDefault();
   }, []);
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
     dragCounter.current = 0;
 
-    const files = e.dataTransfer.files;
-    if (files.length > 0) {
-      handleUpload(files[0]);
+    const droppedFiles = e.dataTransfer.files;
+    for (let i = 0; i < droppedFiles.length; i++) {
+      await handleUpload(droppedFiles[i]);
     }
   }, [handleUpload]);
 

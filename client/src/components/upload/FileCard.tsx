@@ -11,12 +11,13 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }>
   stored:      { bg: 'bg-green-900/30', text: 'text-green-400', label: 'STORED' },
   downloading: { bg: 'bg-violet-900/30', text: 'text-violet-400', label: 'DOWNLOADING' },
   retrieved:   { bg: 'bg-blue-900/30', text: 'text-blue-400', label: 'RETRIEVED' },
+  error:       { bg: 'bg-red-900/30', text: 'text-red-400', label: 'ERROR' },
 };
 
 interface FileCardProps {
   file: UploadedFile;
   selected: boolean;
-  onToggle: (fileId: string) => void;
+  onToggle: (uploadId: string) => void;
 }
 
 export function FileCard({ file, selected, onToggle }: FileCardProps) {
@@ -31,7 +32,7 @@ export function FileCard({ file, selected, onToggle }: FileCardProps) {
           <input
             type="checkbox"
             checked={selected}
-            onChange={() => onToggle(file.fileId)}
+            onChange={() => onToggle(file.uploadId)}
             className="w-3.5 h-3.5 rounded border-gray-600 bg-gray-800 text-cyan-500 focus:ring-cyan-500/30 focus:ring-offset-0 cursor-pointer shrink-0"
           />
         )}
@@ -51,6 +52,11 @@ export function FileCard({ file, selected, onToggle }: FileCardProps) {
       {file.status === 'downloading' && (
         <div className="mt-1.5 w-full px-2 py-1 rounded text-[10px] font-mono font-bold bg-violet-900/30 text-violet-400 text-center animate-pulse">
           RETRIEVING...
+        </div>
+      )}
+      {file.status === 'error' && file.errorMessage && (
+        <div className="mt-1.5 w-full px-2 py-1 rounded text-[10px] font-mono font-bold bg-red-900/30 text-red-400 text-center">
+          {file.errorMessage}
         </div>
       )}
     </div>

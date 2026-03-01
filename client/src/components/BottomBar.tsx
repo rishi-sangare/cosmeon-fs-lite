@@ -27,6 +27,7 @@ export function BottomBar() {
   const setAnimationPlaying = useCosmeonStore((s) => s.setAnimationPlaying);
   const setFileDrawerOpen = useCosmeonStore((s) => s.setFileDrawerOpen);
   const uploadedFiles = useCosmeonStore((s) => s.uploadedFiles);
+  const resetAllFileStatuses = useCosmeonStore((s) => s.resetAllFileStatuses);
   const [loading, setLoading] = useState(false);
   const [scenarioDesc, setScenarioDesc] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -55,6 +56,9 @@ export function BottomBar() {
       const data = await res.json();
 
       setActiveScenario(scenarioId);
+
+      // Reset all file statuses back to 'stored' so they're selectable again
+      resetAllFileStatuses();
 
       // Update satellite statuses in 3D view
       for (const satId of data.affectedNodes) {
@@ -90,6 +94,7 @@ export function BottomBar() {
 
       const chunkCount = data.events?.filter((e: any) => e.type === 'CHUNK').length ?? 0;
       addUploadedFile({
+        uploadId: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
         fileId: data.fileId,
         name: file.name,
         size: file.size,
@@ -123,10 +128,14 @@ export function BottomBar() {
       <input
         ref={fileInputRef}
         type="file"
+        multiple
         className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) handleFileUpload(file);
+        onChange={async (e) => {
+          const fileList = e.target.files;
+          if (!fileList || fileList.length === 0) return;
+          for (let i = 0; i < fileList.length; i++) {
+            await handleFileUpload(fileList[i]);
+          }
           e.target.value = '';
         }}
       />

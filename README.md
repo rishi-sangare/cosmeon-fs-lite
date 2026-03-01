@@ -36,6 +36,23 @@ npm run dev
 
 The server starts on **http://localhost:4000** with REST API + WebSocket.
 
+> **Port already in use?** If you get `EADDRINUSE` on port 4000, kill the stale process first:
+>
+> **Git Bash / MINGW64:**
+> ```bash
+> /c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -Command "Get-NetTCPConnection -LocalPort 4000 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id \$_.OwningProcess -Force }"
+> ```
+>
+> **PowerShell:**
+> ```powershell
+> Get-NetTCPConnection -LocalPort 4000 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+> ```
+>
+> **CMD:**
+> ```cmd
+> for /f "tokens=5" %a in ('netstat -ano ^| findstr :4000 ^| findstr LISTENING') do taskkill /F /PID %a
+> ```
+
 ### 3. Start the Frontend
 
 ```bash

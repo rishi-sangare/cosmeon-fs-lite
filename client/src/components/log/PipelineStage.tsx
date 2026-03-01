@@ -60,8 +60,10 @@ function getStageSummary(type: string, events: CosmeonEvent[]): string {
       return `${events.length} hashes computed`;
     case 'ENCODE':
       return 'Reed-Solomon k=4 m=2';
-    case 'PLACE':
-      return `distributed to ${events.length} satellites`;
+    case 'PLACE': {
+      const uniqueSats = new Set(events.map((e) => (e as any).targetSat)).size;
+      return `${events.length} shards across ${uniqueSats} satellite${uniqueSats !== 1 ? 's' : ''}`;
+    }
     case 'XFER': {
       const completed = events.filter((e) => 'progress' in e && (e as any).progress >= 1).length;
       const unique = new Set(events.map((e) => `${(e as any).from}-${(e as any).to}-${(e as any).chunkIndex}`)).size;

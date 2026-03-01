@@ -41,7 +41,11 @@
       "mcp__plugin_playwright_playwright__browser_file_upload",
       "mcp__plugin_playwright_playwright__browser_run_code",
       "mcp__plugin_playwright_playwright__browser_evaluate",
-      "mcp__plugin_playwright_playwright__browser_press_key"
+      "mcp__plugin_playwright_playwright__browser_press_key",
+      "Bash(# Kill only the server-related processes \\(they use port 3001\\)\n# First find which PID is on port 3001\nnetstat -ano 2>/dev/null | grep 3001 | head -5 || powershell.exe -Command \"Get-NetTCPConnection -LocalPort 3001 2>$null | Select-Object OwningProcess\" 2>&1)",
+      "Bash(/c/Windows/System32/cmd.exe:*)",
+      "Bash(echo:*)",
+      "Bash(ls:*)"
     ]
   }
 }

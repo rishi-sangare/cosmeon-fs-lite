@@ -34,12 +34,14 @@ export interface TransferParticle {
 }
 
 export interface UploadedFile {
+  uploadId: string;   // unique per upload (timestamp + random)
   fileId: string;
   name: string;
   size: number;
   chunkCount: number;
   timestamp: number;
-  status: 'uploading' | 'stored' | 'downloading' | 'retrieved';
+  status: 'uploading' | 'stored' | 'downloading' | 'retrieved' | 'error';
+  errorMessage?: string;
 }
 
 interface CosmeonStore {
@@ -92,7 +94,8 @@ interface CosmeonStore {
   // Uploaded files
   uploadedFiles: UploadedFile[];
   addUploadedFile: (f: UploadedFile) => void;
-  updateFileStatus: (fileId: string, status: UploadedFile['status']) => void;
+  updateFileStatus: (uploadId: string, status: UploadedFile['status'], errorMessage?: string) => void;
+  resetAllFileStatuses: () => void;
   isUploading: boolean;
   setIsUploading: (v: boolean) => void;
 
@@ -182,11 +185,15 @@ export const useCosmeonStore = create<CosmeonStore>((set) => ({
   uploadedFiles: [],
   addUploadedFile: (f) =>
     set((s) => ({ uploadedFiles: [...s.uploadedFiles, f] })),
-  updateFileStatus: (fileId, status) =>
+  updateFileStatus: (uploadId, status, errorMessage?) =>
     set((s) => ({
       uploadedFiles: s.uploadedFiles.map((f) =>
-        f.fileId === fileId ? { ...f, status } : f
+        f.uploadId === uploadId ? { ...f, status, errorMessage } : f
       ),
+    })),
+  resetAllFileStatuses: () =>
+    set((s) => ({
+      uploadedFiles: s.uploadedFiles.map((f) => ({ ...f, status: 'stored' as const, errorMessage: undefined })),
     })),
   isUploading: false,
   setIsUploading: (v) => set({ isUploading: v }),

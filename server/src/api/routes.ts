@@ -5,6 +5,8 @@
 
 import { Router } from 'express';
 import multer from 'multer';
+import fs from 'fs';
+import path from 'path';
 import { uploadFile, downloadFile } from '../engine/pipeline.js';
 import { getDatabase } from '../db/database.js';
 import { createQueries } from '../db/queries.js';
@@ -16,6 +18,14 @@ import { cgrRoute, buildContactIndex } from '../network/cgr-router.js';
 import { DEFAULT_CONSTELLATION, STORAGE_ROOT, UPLOAD_MAX_SIZE, ISL_MAX_RANGE_KM, ISL_INTRA_MULTIPLIER } from '../config.js';
 import { getScenario, listScenarios } from '../simulation/scenarios.js';
 import { runSimulation } from '../simulation/simulator.js';
+
+// --- Debug logging ---
+const LOG_FILE = path.resolve('data/cosmeon-debug.log');
+function log(msg: string) {
+  const line = `[${new Date().toISOString()}] ${msg}\n`;
+  try { fs.appendFileSync(LOG_FILE, line); } catch { /* ignore */ }
+  console.log(msg);
+}
 
 const router = Router();
 const upload = multer({
@@ -70,13 +80,29 @@ router.post('/upload', upload.single('file'), (req, res) => {
       return;
     }
 
+    // Read current node statuses from DB to respect scenario state
+    const dbNodes = queries.getAllNodes.all() as { id: string; status: string }[];
+    const dbStatusMap = new Map(dbNodes.map((n) => [n.id, n.status]));
+    const satellites = DEFAULT_CONSTELLATION.satellites.map((sat) => ({
+      ...sat,
+      status: (dbStatusMap.get(sat.id) as 'online' | 'offline' | 'degraded') ?? sat.status,
+    }));
+
+    log(`[UPLOAD] File: ${req.file.originalname} (${req.file.buffer.length} bytes)`);
+    log(`[UPLOAD] Node statuses: ${satellites.map(s => `${s.id}=${s.status}`).join(', ')}`);
+    log(`[UPLOAD] Online nodes: ${satellites.filter(s => s.status === 'online').map(s => s.id).join(', ')}`);
+
     const result = uploadFile(
       req.file.buffer,
       req.file.originalname,
-      DEFAULT_CONSTELLATION.satellites,
+      satellites,
       queries,
       STORAGE_ROOT
     );
+
+    // Log placement assignments
+    const placeEvents = result.events.filter((e: any) => e.type === 'PLACE');
+    log(`[UPLOAD] Placed ${placeEvents.length} shards: ${placeEvents.map((e: any) => `shard${e.chunkIndex}→${e.targetSat}`).join(', ')}`);
 
     res.json({
       fileId: result.fileId,
@@ -99,8 +125,10 @@ router.get('/download/:fileId', (req, res) => {
     const db = getDatabase();
     const queries = createQueries(db);
 
-    // Reset all nodes online so standalone retrieves work
-    queries.resetAllNodesOnline.run();
+    // Log node statuses at download time
+    const dlNodes = queries.getAllNodes.all() as { id: string; status: string }[];
+    log(`[DOWNLOAD] fileId=${req.params.fileId.slice(0,12)}...`);
+    log(`[DOWNLOAD] Node statuses: ${dlNodes.map(n => `${n.id}=${n.status}`).join(', ')}`);
 
     const result = downloadFile(req.params.fileId, queries, STORAGE_ROOT);
 
@@ -126,8 +154,10 @@ router.get('/download/:fileId/simulate', (req, res) => {
     const db = getDatabase();
     const queries = createQueries(db);
 
-    // Reset all nodes online so standalone retrieves work
-    queries.resetAllNodesOnline.run();
+    // Log node statuses at simulate time
+    const simNodes = queries.getAllNodes.all() as { id: string; status: string }[];
+    log(`[SIMULATE] fileId=${req.params.fileId.slice(0,12)}...`);
+    log(`[SIMULATE] Node statuses: ${simNodes.map(n => `${n.id}=${n.status}`).join(', ')}`);
 
     const result = downloadFile(req.params.fileId, queries, STORAGE_ROOT);
 
@@ -309,6 +339,7 @@ router.post('/scenario/apply', (req, res) => {
 
     // Reset all nodes online first
     queries.resetAllNodesOnline.run();
+    log(`[SCENARIO] Applied ${scenarioId} — reset all nodes online`);
 
     // Apply failures
     const affectedNodes: string[] = [];
@@ -318,6 +349,11 @@ router.post('/scenario/apply', (req, res) => {
         affectedNodes.push(satId);
       }
     }
+
+    // Verify DB state after scenario
+    const postNodes = queries.getAllNodes.all() as { id: string; status: string }[];
+    log(`[SCENARIO] After apply: ${postNodes.map(n => `${n.id}=${n.status}`).join(', ')}`);
+    log(`[SCENARIO] Affected: ${affectedNodes.join(', ')}`);
 
     res.json({
       scenarioId: scenario.id,

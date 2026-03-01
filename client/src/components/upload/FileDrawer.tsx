@@ -16,11 +16,11 @@ export function FileDrawer() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [retrieveError, setRetrieveError] = useState<string | null>(null);
 
-  const toggleSelection = useCallback((fileId: string) => {
+  const toggleSelection = useCallback((uploadId: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(fileId)) next.delete(fileId);
-      else next.add(fileId);
+      if (next.has(uploadId)) next.delete(uploadId);
+      else next.add(uploadId);
       return next;
     });
   }, []);
@@ -31,22 +31,26 @@ export function FileDrawer() {
     clearTransfers();
     clearSatChunks();
 
-    const selected = files.filter((f) => selectedIds.has(f.fileId));
+    const selected = files.filter((f) => selectedIds.has(f.uploadId));
     if (selected.length === 0) return;
 
     // Mark all as downloading
     for (const f of selected) {
-      updateFileStatus(f.fileId, 'downloading');
+      updateFileStatus(f.uploadId, 'downloading');
     }
 
     for (const f of selected) {
       try {
         // Call simulate endpoint
         const res = await fetch(`/api/download/${f.fileId}/simulate`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+          throw new Error(errData.error || `HTTP ${res.status}`);
+        }
         const data = await res.json();
 
         // Enqueue animation; on completion, trigger browser download
+        const uploadId = f.uploadId;
         enqueueAnimation(data.events, () => {
           // Trigger actual browser download
           const link = document.createElement('a');
@@ -56,12 +60,11 @@ export function FileDrawer() {
           link.click();
           document.body.removeChild(link);
 
-          updateFileStatus(f.fileId, 'retrieved');
+          updateFileStatus(uploadId, 'retrieved');
         });
       } catch (err: any) {
         console.error(`[COSMEON] Retrieve error for ${f.fileId}:`, err);
-        setRetrieveError(`Failed to retrieve ${f.name}: ${err.message}`);
-        updateFileStatus(f.fileId, 'stored');
+        updateFileStatus(f.uploadId, 'error', err.message || 'Retrieval failed');
       }
     }
 
@@ -70,7 +73,7 @@ export function FileDrawer() {
   }, [selectedIds, files, updateFileStatus, clearEvents, clearTransfers, clearSatChunks]);
 
   const selectableCount = files.filter(
-    (f) => (f.status === 'stored' || f.status === 'retrieved') && selectedIds.has(f.fileId)
+    (f) => (f.status === 'stored' || f.status === 'retrieved') && selectedIds.has(f.uploadId)
   ).length;
 
   return (
@@ -132,9 +135,9 @@ export function FileDrawer() {
           ) : (
             files.map((f) => (
               <FileCard
-                key={f.fileId}
+                key={f.uploadId}
                 file={f}
-                selected={selectedIds.has(f.fileId)}
+                selected={selectedIds.has(f.uploadId)}
                 onToggle={toggleSelection}
               />
             ))
