@@ -1,0 +1,1 @@
+{"scenarioId":"solar_flare","name":"Solar Flare","description":"Solar flare disables 2 satellites — erasure coding saves the day","affectedNodes":["sat-p0-1","sat-p1-2"],"failures":[{"type":"IMPACT","ts":800,"event":"solar_flare","affectedSats":["sat-p0-1","sat-p1-2"],"description":"Sudden radiation event knocks out 2 satellites"}]}

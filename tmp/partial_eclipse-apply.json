@@ -1,0 +1,1 @@
+{"scenarioId":"partial_eclipse","name":"Partial Eclipse","description":"2 satellites lose power in Earth's shadow","affectedNodes":["sat-p0-2","sat-p1-1"],"failures":[{"type":"IMPACT","ts":1200,"event":"eclipse","affectedSats":["sat-p0-2","sat-p1-1"],"description":"Satellites enter Earth's shadow — power loss"}]}

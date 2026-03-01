@@ -1,0 +1,1 @@
+{"scenarioId":"data_mule","name":"Data Mule","description":"Most satellites out of range — data must physically orbit to you","affectedNodes":["sat-p0-1","sat-p0-2","sat-p1-2"],"failures":[{"type":"IMPACT","ts":0,"event":"geometry","affectedSats":["sat-p0-1","sat-p0-2","sat-p1-2"],"description":"Multiple satellites out of range at simulation start"}]}
