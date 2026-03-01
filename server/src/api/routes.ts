@@ -351,6 +351,42 @@ router.post('/scenario/apply', (req, res) => {
       return;
     }
 
+    // Recovery scenario: pick a random offline sat and bring it online
+    if (scenario.isRecovery) {
+      const allNodes = queries.getAllNodes.all() as { id: string; status: string }[];
+      const offlineNodes = allNodes.filter(n => n.status === 'offline');
+      if (offlineNodes.length === 0) {
+        res.json({
+          scenarioId: scenario.id,
+          name: scenario.name,
+          description: scenario.description,
+          recoveredNode: null,
+          message: 'No offline satellites to recover',
+        });
+        return;
+      }
+      const recovered = offlineNodes[Math.floor(Math.random() * offlineNodes.length)];
+      queries.updateNodeStatus.run('online', recovered.id);
+      log(`[SCENARIO] Recovery — brought ${recovered.id} back online`);
+
+      const postNodes = queries.getAllNodes.all() as { id: string; status: string }[];
+      log(`[SCENARIO] After recovery: ${postNodes.map(n => `${n.id}=${n.status}`).join(', ')}`);
+
+      res.json({
+        scenarioId: scenario.id,
+        name: scenario.name,
+        description: scenario.description,
+        recoveredNode: recovered.id,
+        event: {
+          type: 'RECOVERY',
+          ts: Date.now(),
+          recoveredSat: recovered.id,
+          description: `${recovered.id} has been recovered and is back online`,
+        },
+      });
+      return;
+    }
+
     // Reset all nodes online first
     queries.resetAllNodesOnline.run();
     log(`[SCENARIO] Applied ${scenarioId} — reset all nodes online`);

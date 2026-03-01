@@ -89,6 +89,14 @@ export const SCENARIOS: Record<string, ScenarioConfig> = {
       },
     ],
   },
+
+  satellite_recovery: {
+    id: 'satellite_recovery',
+    name: 'Satellite Recovery',
+    description: 'A random offline satellite reboots and comes back online',
+    failures: [],
+    isRecovery: true,
+  },
 };
 
 export function getScenario(id: string): ScenarioConfig | undefined {

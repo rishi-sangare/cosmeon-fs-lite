@@ -5,12 +5,13 @@ import { SATELLITES } from '../config/constellation';
 import type { UploadedFile } from '../store/useCosmeonStore';
 
 const SCENARIOS = [
-  { id: 'golden_path',     label: 'Golden Path',     color: 'text-green-400',  desc: 'All satellites online, all links active' },
-  { id: 'partial_eclipse', label: 'Eclipse',          color: 'text-yellow-400', desc: '2 satellites lose power in Earth\'s shadow' },
-  { id: 'solar_flare',     label: 'Solar Flare',      color: 'text-red-400',    desc: 'Solar flare disables 2 satellites' },
-  { id: 'cascade_failure', label: 'Cascade',          color: 'text-red-500',    desc: 'Cascading hardware failure across planes' },
-  { id: 'orbital_shift',   label: 'Orbital Shift',    color: 'text-violet-400', desc: 'Orbital correction changes ISL topology' },
-  { id: 'data_mule',       label: 'Data Mule',        color: 'text-cyan-400',   desc: 'Most satellites out of range' },
+  { id: 'golden_path',        label: 'Golden Path',     color: 'text-green-400',  desc: 'All satellites online, all links active' },
+  { id: 'partial_eclipse',    label: 'Eclipse',          color: 'text-yellow-400', desc: '2 satellites lose power in Earth\'s shadow' },
+  { id: 'solar_flare',        label: 'Solar Flare',      color: 'text-red-400',    desc: 'Solar flare disables 2 satellites' },
+  { id: 'cascade_failure',    label: 'Cascade',          color: 'text-red-500',    desc: 'Cascading hardware failure across planes' },
+  { id: 'orbital_shift',      label: 'Orbital Shift',    color: 'text-violet-400', desc: 'Orbital correction changes ISL topology' },
+  { id: 'data_mule',          label: 'Data Mule',        color: 'text-cyan-400',   desc: 'Most satellites out of range' },
+  { id: 'satellite_recovery', label: 'Recovery',          color: 'text-emerald-400', desc: 'Random offline satellite reboots and comes back online', isRecovery: true },
 ];
 
 export function BottomBar() {
@@ -37,14 +38,19 @@ export function BottomBar() {
   async function applyScenario(scenarioId: string) {
     setLoading(true);
 
-    // Initialize satellite state (all online)
-    setSatellites(SATELLITES.map((s) => ({
-      id: s.id,
-      name: s.name,
-      plane: s.plane,
-      status: 'online' as const,
-      position: { x: 0, y: 0, z: 0 },
-    })));
+    const scenarioDef = SCENARIOS.find((s) => s.id === scenarioId);
+    const isRecovery = !!(scenarioDef as any)?.isRecovery;
+
+    // For non-recovery scenarios, reset all sats to online first
+    if (!isRecovery) {
+      setSatellites(SATELLITES.map((s) => ({
+        id: s.id,
+        name: s.name,
+        plane: s.plane,
+        status: 'online' as const,
+        position: { x: 0, y: 0, z: 0 },
+      })));
+    }
 
     try {
       const res = await fetch('/api/scenario/apply', {
@@ -60,14 +66,21 @@ export function BottomBar() {
       // Reset all file statuses back to 'stored' so they're selectable again
       resetAllFileStatuses();
 
-      // Update satellite statuses in 3D view
-      for (const satId of data.affectedNodes) {
-        updateSatStatus(satId, 'offline');
+      if (isRecovery) {
+        // Recovery: bring one sat back online in the 3D view
+        if (data.recoveredNode) {
+          updateSatStatus(data.recoveredNode, 'online');
+          setScenarioDesc(`Recovery: ${data.recoveredNode} is back online`);
+        } else {
+          setScenarioDesc('Recovery: No offline satellites to recover');
+        }
+      } else {
+        // Normal scenario: mark affected sats offline
+        for (const satId of data.affectedNodes) {
+          updateSatStatus(satId, 'offline');
+        }
+        setScenarioDesc(scenarioDef ? `${scenarioDef.label}: ${scenarioDef.desc}` : null);
       }
-
-      // Show scenario description
-      const scenarioDef = SCENARIOS.find((s) => s.id === scenarioId);
-      setScenarioDesc(scenarioDef ? `${scenarioDef.label}: ${scenarioDef.desc}` : null);
     } catch (err) {
       console.error('[COSMEON] Scenario apply error:', err);
     } finally {

@@ -4,7 +4,7 @@
 // and produces a time-ordered event stream.
 // ═══════════════════════════════════════════════════════════════
 
-import type { CosmeonEvent, ScenarioConfig, ImpactEvent, DamageEvent } from '../../../shared/types.js';
+import type { CosmeonEvent, ScenarioConfig, ImpactEvent, DamageEvent, RecoveryEvent } from '../../../shared/types.js';
 import { Constellation } from '../orbital/constellation.js';
 import { buildContactPlan } from '../network/contact-plan.js';
 import { computeISLTopology } from '../network/isl-topology.js';
@@ -117,14 +117,25 @@ export function runSimulation(
     }
   }
 
-  // Apply modifications (orbital shifts)
+  // Apply modifications (orbital shifts, recoveries)
   if (scenario.modifications) {
     for (const mod of scenario.modifications) {
       if (mod.newStatus) {
         const sat = constellation.getSatellite(mod.sat);
         if (sat) {
-          if (mod.newStatus === 'offline') sat.goOffline();
-          else sat.goOnline();
+          if (mod.newStatus === 'offline') {
+            sat.goOffline();
+          } else {
+            sat.goOnline();
+            const recoveryEvent: RecoveryEvent = {
+              type: 'RECOVERY',
+              ts: mod.ts,
+              recoveredSat: mod.sat,
+              description: `${mod.sat} has been recovered`,
+            };
+            events.push(recoveryEvent);
+            impactEventCount++;
+          }
           queries.updateNodeStatus.run(mod.newStatus, mod.sat);
         }
       }

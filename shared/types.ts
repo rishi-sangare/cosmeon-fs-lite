@@ -95,6 +95,13 @@ export interface DtnEvent {
   method: 'store_forward' | 'data_mule';
 }
 
+export interface RecoveryEvent {
+  type: 'RECOVERY';
+  ts: number;
+  recoveredSat: string;
+  description: string;
+}
+
 export interface DoneEvent {
   type: 'DONE';
   ts: number;
@@ -117,6 +124,7 @@ export type CosmeonEvent =
   | ImpactEvent
   | DamageEvent
   | DtnEvent
+  | RecoveryEvent
   | DoneEvent;
 
 // --- Stats ---
@@ -251,4 +259,5 @@ export interface ScenarioConfig {
   description: string;
   failures: ScenarioFailure[];
   modifications?: ScenarioModification[];
+  isRecovery?: boolean;
 }
