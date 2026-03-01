@@ -10,8 +10,9 @@ import { ErasureCoder } from './erasure.js';
 import { buildMerkleWithEvent } from './merkle.js';
 import { placeChunksWithErasureInfo } from './placement.js';
 import { CHUNK_SIZE } from '../config.js';
+import { cgrRoute, buildContactIndex } from '../network/cgr-router.js';
 import type { Queries } from '../db/queries.js';
-import type { CosmeonEvent, SatelliteConfig, VerifyEvent, DoneEvent, XferEvent } from '../../../shared/types.js';
+import type { CosmeonEvent, SatelliteConfig, VerifyEvent, DoneEvent, XferEvent, Contact, RouteEvent } from '../../../shared/types.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -26,6 +27,13 @@ export interface UploadResult {
 export interface DownloadResult {
   buffer: Buffer;
   events: CosmeonEvent[];
+}
+
+export interface DownloadOptions {
+  contacts?: Contact[];
+  satellites?: SatelliteConfig[];
+  groundStationId?: string;
+  tNow?: number;  // simulation time in seconds for CGR routing
 }
 
 /**
@@ -205,13 +213,32 @@ export function uploadFile(
 }
 
 /**
+ * Determine the hop type between two nodes using satellite plane info.
+ */
+function inferHopType(
+  fromId: string,
+  toId: string,
+  satPlaneMap: Map<string, number>
+): 'ground_sat' | 'intra_plane' | 'cross_plane' {
+  const fromIsGround = fromId.startsWith('ground');
+  const toIsGround = toId.startsWith('ground');
+  if (fromIsGround || toIsGround) return 'ground_sat';
+  const fromPlane = satPlaneMap.get(fromId);
+  const toPlane = satPlaneMap.get(toId);
+  if (fromPlane !== undefined && toPlane !== undefined && fromPlane === toPlane) return 'intra_plane';
+  return 'cross_plane';
+}
+
+/**
  * Full download pipeline.
  * Reads chunks from disk → verifies → decodes → reconstructs file.
+ * When options.contacts is provided, offline satellites are reached via CGR relay routing.
  */
 export function downloadFile(
   fileId: string,
   queries: Queries,
-  storageRoot: string
+  storageRoot: string,
+  options?: DownloadOptions
 ): DownloadResult {
   const events: CosmeonEvent[] = [];
   let ts = 0;
@@ -225,6 +252,30 @@ export function downloadFile(
   const k = file.erasure_k as number;
   const m = file.erasure_m as number;
   const totalShards = k + m;
+  const groundId = options?.groundStationId ?? 'ground-0';
+
+  // Build satellite plane lookup for hop type inference
+  const satPlaneMap = new Map<string, number>();
+  if (options?.satellites) {
+    for (const sat of options.satellites) {
+      satPlaneMap.set(sat.id, sat.orbital.plane);
+    }
+  }
+
+  // Build set of offline node IDs and filtered contact plan for relay routing
+  let contactIndex: Map<string, Contact[]> | undefined;
+  let offlineNodeIds: Set<string> | undefined;
+  if (options?.contacts) {
+    // Gather all offline nodes from the DB
+    const allNodes = queries.getAllNodes.all() as { id: string; status: string }[];
+    offlineNodeIds = new Set(allNodes.filter(n => n.status !== 'online').map(n => n.id));
+
+    // Filter contacts: remove contacts where an offline node is the SOURCE
+    // (can't relay through a dead satellite), but keep contacts where
+    // offline node is the DESTINATION (that's the target we're reaching)
+    const filteredContacts = options.contacts.filter(c => !offlineNodeIds!.has(c.source));
+    contactIndex = buildContactIndex(filteredContacts);
+  }
 
   // 2. Get chunk locations
   const locations = queries.getChunkLocations.all(fileId) as any[];
@@ -232,6 +283,10 @@ export function downloadFile(
   // 3. Read available shards
   const shards: (Buffer | null)[] = new Array(totalShards).fill(null);
   let availableCount = 0;
+  let directCount = 0;
+  let relayCount = 0;
+  let dtnWaitCount = 0;
+  const hopsUsed: number[] = [];
 
   for (const loc of locations) {
     const chunkIndex = loc.chunk_index as number;
@@ -241,20 +296,123 @@ export function downloadFile(
     // Check if node is online
     const node = queries.getNode.get(nodeId) as any;
     if (!node || node.status !== 'online') {
-      events.push({
-        type: 'ROUTE',
-        ts,
-        chunkIndex,
-        path: [nodeId],
-        hops: 0,
-        method: 'direct',
-        latencyMs: 0,
-      });
-      ts += 50;
-      continue; // Node offline, skip this shard
+      // --- Node is offline ---
+      if (contactIndex && offlineNodeIds) {
+        // Try CGR relay routing through online neighbors
+        const routeTime = options?.tNow ?? 0;
+        const route = cgrRoute(groundId, nodeId, routeTime, [], contactIndex);
+
+        if (route && route.hopCount > 0) {
+          // Route found — read shard from disk (data is still there, satellite is just unreachable directly)
+          const chunkPath = path.join(storageRoot, nodeId, 'chunks', `${chunkId}.chunk`);
+          if (!fs.existsSync(chunkPath)) {
+            // Shard file missing even on disk — skip
+            events.push({
+              type: 'ROUTE',
+              ts,
+              chunkIndex,
+              path: [nodeId],
+              hops: 0,
+              method: 'dtn_wait',
+              latencyMs: 0,
+            });
+            ts += 50;
+            dtnWaitCount++;
+            continue;
+          }
+
+          const data = fs.readFileSync(chunkPath);
+
+          // Verify hash
+          const contentHash = sha256(`${fileId}:shard:${chunkIndex}:${sha256(data)}`);
+          const hashMatch = contentHash === chunkId;
+
+          events.push({
+            type: 'VERIFY',
+            ts,
+            chunkIndex,
+            node: nodeId,
+            hashMatch,
+          });
+          ts += 100;
+
+          if (hashMatch) {
+            shards[chunkIndex] = data;
+            availableCount++;
+            relayCount++;
+            hopsUsed.push(route.hopCount);
+
+            // Emit ROUTE event with relay method
+            const routePath = route.path.map(p => p.nodeId);
+            const routeEvent: RouteEvent = {
+              type: 'ROUTE',
+              ts,
+              chunkIndex,
+              path: routePath,
+              hops: route.hopCount,
+              method: 'relay',
+              latencyMs: route.totalLatencyMs,
+            };
+            events.push(routeEvent);
+            ts += 50;
+
+            // Emit XFER events for each hop in the relay path
+            const totalHops = route.path.length - 1;
+            for (let hop = 0; hop < totalHops; hop++) {
+              const fromNode = route.path[hop].nodeId;
+              const toNode = route.path[hop + 1].nodeId;
+              const hopType = inferHopType(fromNode, toNode, satPlaneMap);
+
+              const xferSteps = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
+              for (const progress of xferSteps) {
+                const xferEvent: XferEvent = {
+                  type: 'XFER',
+                  ts,
+                  chunkIndex,
+                  from: fromNode,
+                  to: toNode,
+                  hopType,
+                  progress,
+                  totalHops,
+                  currentHop: hop + 1,
+                };
+                events.push(xferEvent);
+                ts += 65;
+              }
+              ts += 10;
+            }
+          }
+        } else {
+          // No relay route found — shard unavailable
+          events.push({
+            type: 'ROUTE',
+            ts,
+            chunkIndex,
+            path: [nodeId],
+            hops: 0,
+            method: 'dtn_wait',
+            latencyMs: 0,
+          });
+          ts += 50;
+          dtnWaitCount++;
+        }
+      } else {
+        // No contacts provided — fall through to existing skip behavior (backward compat)
+        events.push({
+          type: 'ROUTE',
+          ts,
+          chunkIndex,
+          path: [nodeId],
+          hops: 0,
+          method: 'direct',
+          latencyMs: 0,
+        });
+        ts += 50;
+      }
+      continue;
     }
 
-    // Read chunk from disk
+    // --- Node is online — direct read ---
     const chunkPath = path.join(storageRoot, nodeId, 'chunks', `${chunkId}.chunk`);
     if (!fs.existsSync(chunkPath)) {
       continue; // Chunk file missing
@@ -278,6 +436,20 @@ export function downloadFile(
     if (hashMatch) {
       shards[chunkIndex] = data;
       availableCount++;
+      directCount++;
+      hopsUsed.push(1);
+
+      // Emit ROUTE event for direct retrieval
+      events.push({
+        type: 'ROUTE',
+        ts,
+        chunkIndex,
+        path: [groundId, nodeId],
+        hops: 1,
+        method: 'direct',
+        latencyMs: 5,
+      });
+      ts += 50;
 
       // Generate XFER events for satellite→ground transfer
       const dlXferSteps = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
@@ -287,7 +459,7 @@ export function downloadFile(
           ts,
           chunkIndex,
           from: nodeId,
-          to: 'ground-0',
+          to: groundId,
           hopType: 'ground_sat',
           progress,
           totalHops: 1,
@@ -355,11 +527,11 @@ export function downloadFile(
     durationMs: ts,
     variant: 'download',
     stats: {
-      directChunks: availableCount,
-      relayedChunks: 0,
-      dtnWaitChunks: 0,
+      directChunks: directCount,
+      relayedChunks: relayCount,
+      dtnWaitChunks: dtnWaitCount,
       totalLatencyMs: ts,
-      hopsUsed: [],
+      hopsUsed,
     },
   });
 

@@ -36,6 +36,7 @@ const upload = multer({
 // Cached constellation and contact plan
 let constellation: Constellation | null = null;
 let cachedContacts: ReturnType<typeof buildContactPlan> | null = null;
+let lastScenarioTime: number = 0;
 
 // Initialize database on first request
 let initialized = false;
@@ -59,6 +60,7 @@ export function resetRoutes(): void {
   initialized = false;
   constellation = null;
   cachedContacts = null;
+  lastScenarioTime = 0;
 }
 
 // --- Health ---
@@ -130,7 +132,13 @@ router.get('/download/:fileId', (req, res) => {
     log(`[DOWNLOAD] fileId=${req.params.fileId.slice(0,12)}...`);
     log(`[DOWNLOAD] Node statuses: ${dlNodes.map(n => `${n.id}=${n.status}`).join(', ')}`);
 
-    const result = downloadFile(req.params.fileId, queries, STORAGE_ROOT);
+    const tNow = parseFloat(req.query.t as string) || lastScenarioTime;
+    const result = downloadFile(req.params.fileId, queries, STORAGE_ROOT, {
+      contacts: cachedContacts!,
+      satellites: DEFAULT_CONSTELLATION.satellites,
+      groundStationId: constellation!.groundStation.id,
+      tNow,
+    });
 
     // Get file metadata for content-type
     const file = queries.getFile.get(req.params.fileId) as any;
@@ -159,7 +167,13 @@ router.get('/download/:fileId/simulate', (req, res) => {
     log(`[SIMULATE] fileId=${req.params.fileId.slice(0,12)}...`);
     log(`[SIMULATE] Node statuses: ${simNodes.map(n => `${n.id}=${n.status}`).join(', ')}`);
 
-    const result = downloadFile(req.params.fileId, queries, STORAGE_ROOT);
+    const tNow = parseFloat(req.query.t as string) || lastScenarioTime;
+    const result = downloadFile(req.params.fileId, queries, STORAGE_ROOT, {
+      contacts: cachedContacts!,
+      satellites: DEFAULT_CONSTELLATION.satellites,
+      groundStationId: constellation!.groundStation.id,
+      tNow,
+    });
 
     res.json({
       fileId: req.params.fileId,
@@ -348,6 +362,13 @@ router.post('/scenario/apply', (req, res) => {
         queries.updateNodeStatus.run('offline', satId);
         affectedNodes.push(satId);
       }
+    }
+
+    // Record the failure time for download routing
+    if (scenario.failures.length > 0) {
+      lastScenarioTime = scenario.failures[scenario.failures.length - 1].ts + 10;
+    } else {
+      lastScenarioTime = 0;
     }
 
     // Verify DB state after scenario
