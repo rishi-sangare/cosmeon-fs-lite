@@ -23,7 +23,7 @@ app.use(express.json());
 app.use('/api', apiRoutes);
 
 // Serve client static files in production
-const clientDist = path.join(__dirname, '../../client/dist');
+const clientDist = path.join(__dirname, '../../../../client/dist');
 app.use(express.static(clientDist));
 app.get('*', (_req, res, next) => {
   if (_req.path.startsWith('/api') || _req.path.startsWith('/socket.io')) return next();
