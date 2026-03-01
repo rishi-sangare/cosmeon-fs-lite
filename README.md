@@ -177,4 +177,4 @@ npm test
 - **Plane 1:** Delta, Epsilon, Zeta — 53° inclination, 550km altitude, offset RAAN
 - **Ground Station:** New Delhi (28.6°N, 77.2°E)
 
-Orbital period: 90 minutes. Inter-satellite links connect nearby satellites with max range 5000km (15000km intra-plane).
+Each satellite completes an orbit in 90 minutes. Inter-satellite links operate up to 5,000 km (15,000 km within the same plane).
